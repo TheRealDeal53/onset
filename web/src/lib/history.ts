@@ -18,21 +18,28 @@ export interface SetRecord {
   checks: { id: string; label: string; avg: number; n: number }[]; // avg sub-score 0..1
   topFix?: string;
   alerts: string[];
+  sample?: boolean; // generated for the demo account, not a real set
 }
 
-const KEY = "onset.history.v1";
+// One history per local account: the demo athlete's sample sets never mix with yours.
+export const ACCOUNT_EVENT = "onset-account";
+const keyFor = (a: string | null) => (a === "demo" ? "onset.history.demo" : "onset.history.v1");
+const activeKey = () => keyFor(window.localStorage.getItem("onset.session"));
 const EVENT = "onset-history";
 const MAX = 500;
 const EMPTY: SetRecord[] = [];
 
 let cacheRaw: string | null = null;
+let cacheKey = "";
 let cache: SetRecord[] = EMPTY;
 
 function read(): SetRecord[] {
   if (typeof window === "undefined") return EMPTY;
-  const raw = window.localStorage.getItem(KEY);
-  if (raw === cacheRaw) return cache;
+  const key = activeKey();
+  const raw = window.localStorage.getItem(key);
+  if (raw === cacheRaw && key === cacheKey) return cache;
   cacheRaw = raw;
+  cacheKey = key;
   try {
     cache = raw ? (JSON.parse(raw) as SetRecord[]) : EMPTY;
   } catch {
@@ -44,22 +51,55 @@ function read(): SetRecord[] {
 function subscribe(cb: () => void) {
   window.addEventListener("storage", cb);
   window.addEventListener(EVENT, cb);
+  window.addEventListener(ACCOUNT_EVENT, cb);
   return () => {
     window.removeEventListener("storage", cb);
     window.removeEventListener(EVENT, cb);
+    window.removeEventListener(ACCOUNT_EVENT, cb);
   };
 }
 
 export const useHistory = () => useSyncExternalStore(subscribe, read, () => EMPTY);
 
 function write(list: SetRecord[]) {
-  window.localStorage.setItem(KEY, JSON.stringify(list.slice(-MAX)));
+  window.localStorage.setItem(activeKey(), JSON.stringify(list.slice(-MAX)));
   window.dispatchEvent(new Event(EVENT));
 }
 
 export function clearHistory() {
-  window.localStorage.removeItem(KEY);
+  window.localStorage.removeItem(activeKey());
   window.dispatchEvent(new Event(EVENT));
+}
+
+export function readHistoryFor(account: string): SetRecord[] {
+  try {
+    return JSON.parse(window.localStorage.getItem(keyFor(account)) ?? "[]") as SetRecord[];
+  } catch {
+    return [];
+  }
+}
+
+export function replaceHistory(account: string, list: SetRecord[]) {
+  window.localStorage.setItem(keyFor(account), JSON.stringify(list));
+  window.dispatchEvent(new Event(EVENT));
+}
+
+/** Three weeks of sample sets for the demo athlete, improving over time. Marked sample: true. */
+export function demoHistory(now = Date.now()): SetRecord[] {
+  const day = 86_400_000;
+  const plan: [number, string, number, number, number, string | undefined][] = [
+    // days ago, exercise, reps, score, perfect, what to fix
+    [20, "squat", 8, 64, 0, "Depth"], [19, "pushup", 10, 71, 1, "Body line"], [17, "squat", 8, 69, 1, "Depth"],
+    [15, "lunge", 8, 66, 0, "Torso angle"], [14, "squat", 10, 74, 2, "Torso angle"], [12, "plank", 0, 78, 2, undefined],
+    [11, "pushup", 12, 79, 3, "Lockout"], [9, "squat", 10, 80, 3, "Torso angle"], [8, "hinge", 8, 72, 1, "Hip hinge"],
+    [6, "squat", 10, 84, 5, "Heels"], [5, "pushup", 12, 85, 5, undefined], [3, "lunge", 10, 79, 3, "Front knee"],
+    [2, "squat", 12, 88, 7, undefined], [1, "press", 8, 76, 2, "Lean-back"], [0, "squat", 10, 91, 8, undefined],
+  ];
+  return plan.map(([ago, exercise, reps, score, perfect, topFix], i) => ({
+    id: `demo-${i}`, exercise, at: now - ago * day - (i % 3) * 3_600_000, strict: true, view: "side",
+    reps, scored: reps, perfect, bestStreak: Math.min(perfect, 4), score, best: Math.min(100, score + 9),
+    holdS: exercise === "plank" ? 60 : undefined, checks: [], topFix, alerts: [], sample: true,
+  }));
 }
 
 /** Personal best set score for an exercise in a mode (strict and standard are kept apart). */

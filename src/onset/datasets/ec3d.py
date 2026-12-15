@@ -125,10 +125,8 @@ def _body_frame(seq: np.ndarray) -> np.ndarray:
     return np.stack([fwd, left, up])
 
 
-def render(seq: np.ndarray, view: str, noise_px: float, rng: np.random.Generator,
-           lead_s: float = 1.5, tail_s: float = 1.0, world_noise: float = 0.0,
-           cam_h: float = CAM_H) -> dict[str, Any]:
-    """seq (T, 3, 25) hip-centred EC3D poses -> clip dict with MediaPipe-style landmarks."""
+def metric_body(seq: np.ndarray) -> np.ndarray:
+    """EC3D poses -> (T, 3, 25) metres in the lifter's frame (forward, left, up), feet at 0."""
     seq, _err = to_world(seq)
     R = _body_frame(seq)
     body = np.einsum("ij,tjk->tik", R, seq)  # (T, 3[fwd,left,up], 25)
@@ -138,7 +136,29 @@ def render(seq: np.ndarray, view: str, noise_px: float, rng: np.random.Generator
     body = body - feet[:, :, None]
     # units -> metres: scale the median shank (knee-ankle) to 0.43 m
     shank = np.median(np.linalg.norm(body[:, :, 10] - body[:, :, 11], axis=1))
-    body = body * (0.43 / shank)
+    return np.asarray(body * (0.43 / shank))
+
+
+def project(body: np.ndarray, az_deg: float, cam_h: float, dist: float, noise_px: float,
+            rng: np.random.Generator) -> np.ndarray:
+    """Vectorised pinhole projection, same camera model as render(): (T, 25, 2) pixels."""
+    az = np.radians(az_deg)
+    away = -np.array([np.cos(az), np.sin(az), 0.0])
+    up = np.array([0.0, 0.0, 1.0])
+    right_img = np.cross(away, up)
+    x_c = np.einsum("j,tjk->tk", right_img, body)
+    y_c = -body[:, 2, :] + cam_h
+    z_c = np.einsum("j,tjk->tk", away, body) + dist
+    u = W / 2 + F * x_c / z_c + rng.normal(0, noise_px, x_c.shape)
+    v = H / 2 + F * y_c / z_c + rng.normal(0, noise_px, y_c.shape)
+    return np.stack([u, v], axis=-1)
+
+
+def render(seq: np.ndarray, view: str, noise_px: float, rng: np.random.Generator,
+           lead_s: float = 1.5, tail_s: float = 1.0, world_noise: float = 0.0,
+           cam_h: float = CAM_H) -> dict[str, Any]:
+    """seq (T, 3, 25) hip-centred EC3D poses -> clip dict with MediaPipe-style landmarks."""
+    body = metric_body(seq)
     # ground truth from the 3D poses, in the sagittal plane (what "parallel" means), near (left)
     # side, max over the rep: + thigh = hip crease below the knee; + lean = torso forward
     d = body[:, :, 13] - body[:, :, 12]  # LKnee - LHip

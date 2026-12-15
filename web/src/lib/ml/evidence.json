@@ -1,0 +1,16 @@
+{
+ "people": 4,
+ "reps": 132,
+ "rules_f1": 0.326,
+ "general_f1": 0.673,
+ "personal_f1": 0.806,
+ "personal_answered": 0.558,
+ "personal_acc_answering": 0.891,
+ "ece_raw": 0.064,
+ "ece_cal": 0.062,
+ "web_kb": 49,
+ "source": "results/tcn_eval.md, results/tcn_export.md",
+ "rules_f1_3": 0.668,
+ "general_f1_3": 0.662,
+ "personal_f1_3": 0.744
+}

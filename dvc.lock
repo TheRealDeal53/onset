@@ -1,0 +1,253 @@
+schema: '2.0'
+stages:
+  clips@n5:
+    cmd: PYTHONPATH=src python -m onset.datasets.ec3d data/ec3d/data_3D.pickle 
+      --out data/ec3d/clips_n5 --noise 5 --world-noise 0.025
+    deps:
+    - path: data/ec3d/data_3D.pickle
+      hash: md5
+      md5: 22e7760726048d7e852705c340f689ce
+      size: 21448352
+    - path: src/onset/datasets/ec3d.py
+      hash: md5
+      md5: 951b44d3aaa1c1908cd278f63f8f9966
+      size: 11493
+    outs:
+    - path: data/ec3d/clips_n5
+      hash: md5
+      md5: 867a761cb86aa677a1b9d0ab32a8c905.dir
+      size: 127833259
+      nfiles: 396
+  clips@n8:
+    cmd: PYTHONPATH=src python -m onset.datasets.ec3d data/ec3d/data_3D.pickle 
+      --out data/ec3d/clips_n8 --noise 8 --world-noise 0.04
+    deps:
+    - path: data/ec3d/data_3D.pickle
+      hash: md5
+      md5: 22e7760726048d7e852705c340f689ce
+      size: 21448352
+    - path: src/onset/datasets/ec3d.py
+      hash: md5
+      md5: 951b44d3aaa1c1908cd278f63f8f9966
+      size: 11493
+    outs:
+    - path: data/ec3d/clips_n8
+      hash: md5
+      md5: 8343816c1e9aa1ce359ad3dfebb7516a.dir
+      size: 127824745
+      nfiles: 396
+  clips@n5_hip:
+    cmd: PYTHONPATH=src python -m onset.datasets.ec3d data/ec3d/data_3D.pickle 
+      --out data/ec3d/clips_n5_hip --noise 5 --world-noise 0.025 --cam-height 
+      0.5
+    deps:
+    - path: data/ec3d/data_3D.pickle
+      hash: md5
+      md5: 22e7760726048d7e852705c340f689ce
+      size: 21448352
+    - path: src/onset/datasets/ec3d.py
+      hash: md5
+      md5: 951b44d3aaa1c1908cd278f63f8f9966
+      size: 11493
+    outs:
+    - path: data/ec3d/clips_n5_hip
+      hash: md5
+      md5: ed9b563bb24b5580521b119f51cb8d00.dir
+      size: 128258160
+      nfiles: 396
+  rules@n5:
+    cmd: cd web && ONSET_EC3D_DIR=../data/ec3d/clips_n5 npx vitest run 
+      src/eval/ec3d-rule-preds
+    deps:
+    - path: data/ec3d/clips_n5
+      hash: md5
+      md5: 867a761cb86aa677a1b9d0ab32a8c905.dir
+      size: 127833259
+      nfiles: 396
+    - path: web/src/eval/ec3d-rule-preds.test.ts
+      hash: md5
+      md5: ffe7b9d272c1ac31f93f51094cd7aa71
+      size: 1324
+    - path: web/src/eval/ec3d.ts
+      hash: md5
+      md5: a0fa3ed0145acbdf1d6dc8ee50fe670c
+      size: 6934
+    - path: web/src/lib/engine
+      hash: md5
+      md5: b12e985ffae1ce0c99dee6c57418f450.dir
+      size: 2024300
+      nfiles: 16
+    outs:
+    - path: data/ec3d/clips_n5.rules.json
+      hash: md5
+      md5: 8697fec5041d1563ff5bf3b28ae48e52
+      size: 53651
+  rules@n8:
+    cmd: cd web && ONSET_EC3D_DIR=../data/ec3d/clips_n8 npx vitest run 
+      src/eval/ec3d-rule-preds
+    deps:
+    - path: data/ec3d/clips_n8
+      hash: md5
+      md5: 8343816c1e9aa1ce359ad3dfebb7516a.dir
+      size: 127824745
+      nfiles: 396
+    - path: web/src/eval/ec3d-rule-preds.test.ts
+      hash: md5
+      md5: ffe7b9d272c1ac31f93f51094cd7aa71
+      size: 1324
+    - path: web/src/eval/ec3d.ts
+      hash: md5
+      md5: a0fa3ed0145acbdf1d6dc8ee50fe670c
+      size: 6934
+    - path: web/src/lib/engine
+      hash: md5
+      md5: b12e985ffae1ce0c99dee6c57418f450.dir
+      size: 2024300
+      nfiles: 16
+    outs:
+    - path: data/ec3d/clips_n8.rules.json
+      hash: md5
+      md5: f01613b26a896710ab81304fcbbee67e
+      size: 50964
+  rules@n5_hip:
+    cmd: cd web && ONSET_EC3D_DIR=../data/ec3d/clips_n5_hip npx vitest run 
+      src/eval/ec3d-rule-preds
+    deps:
+    - path: data/ec3d/clips_n5_hip
+      hash: md5
+      md5: ed9b563bb24b5580521b119f51cb8d00.dir
+      size: 128258160
+      nfiles: 396
+    - path: web/src/eval/ec3d-rule-preds.test.ts
+      hash: md5
+      md5: ffe7b9d272c1ac31f93f51094cd7aa71
+      size: 1324
+    - path: web/src/eval/ec3d.ts
+      hash: md5
+      md5: a0fa3ed0145acbdf1d6dc8ee50fe670c
+      size: 6934
+    - path: web/src/lib/engine
+      hash: md5
+      md5: b12e985ffae1ce0c99dee6c57418f450.dir
+      size: 2024300
+      nfiles: 16
+    outs:
+    - path: data/ec3d/clips_n5_hip.rules.json
+      hash: md5
+      md5: 4fae9b9c740c452733f78fa36f586d11
+      size: 53001
+  train:
+    cmd: PYTHONPATH=src python -m onset.ml.train --pickle 
+      data/ec3d/data_3D.pickle --clips data/ec3d --out results/tcn_eval.md 
+      --models out/ml
+    deps:
+    - path: data/ec3d/clips_n5
+      hash: md5
+      md5: 867a761cb86aa677a1b9d0ab32a8c905.dir
+      size: 127833259
+      nfiles: 396
+    - path: data/ec3d/clips_n5.rules.json
+      hash: md5
+      md5: 8697fec5041d1563ff5bf3b28ae48e52
+      size: 53651
+    - path: data/ec3d/clips_n5_hip
+      hash: md5
+      md5: ed9b563bb24b5580521b119f51cb8d00.dir
+      size: 128258160
+      nfiles: 396
+    - path: data/ec3d/clips_n5_hip.rules.json
+      hash: md5
+      md5: 4fae9b9c740c452733f78fa36f586d11
+      size: 53001
+    - path: data/ec3d/clips_n8
+      hash: md5
+      md5: 8343816c1e9aa1ce359ad3dfebb7516a.dir
+      size: 127824745
+      nfiles: 396
+    - path: data/ec3d/clips_n8.rules.json
+      hash: md5
+      md5: f01613b26a896710ab81304fcbbee67e
+      size: 50964
+    - path: src/onset/ml/data.py
+      hash: md5
+      md5: 41bf46a73d95d73129297530a98f5f16
+      size: 5134
+    - path: src/onset/ml/features.py
+      hash: md5
+      md5: 5e596c74cbedae753c122d87b6ebcde1
+      size: 2152
+    - path: src/onset/ml/tcn.py
+      hash: md5
+      md5: 91ff356956233d37dc5591f738e7da31
+      size: 1633
+    - path: src/onset/ml/train.py
+      hash: md5
+      md5: 564dd9bd688fc46186213f1983312a13
+      size: 19488
+    outs:
+    - path: out/ml/eval.json
+      hash: md5
+      md5: d8a75046d1df3c280ed02a48997368af
+      size: 776
+    - path: out/ml/general.pt
+      hash: md5
+      md5: 66716df8ef68a4b9892f5b72aa74c5a1
+      size: 132192
+    - path: out/ml/meta.json
+      hash: md5
+      md5: ebca4f8a37a9090df31c9971471a9a1d
+      size: 659
+    - path: out/ml/personal.pt
+      hash: md5
+      md5: 0ed9baa56786208b51060212acd8abec
+      size: 139431
+    - path: results/tcn_eval.md
+      hash: md5
+      md5: 91059ba029ae33e95037419e60651f90
+      size: 5522
+  export:
+    cmd: PYTHONPATH=src python -m onset.ml.export --models out/ml --clips 
+      data/ec3d --web web/public/models --golden 
+      web/src/lib/ml/__golden__/tcn_golden.json --out results/tcn_export.md
+    deps:
+    - path: out/ml/eval.json
+      hash: md5
+      md5: d8a75046d1df3c280ed02a48997368af
+      size: 776
+    - path: out/ml/general.pt
+      hash: md5
+      md5: 66716df8ef68a4b9892f5b72aa74c5a1
+      size: 132192
+    - path: out/ml/meta.json
+      hash: md5
+      md5: ebca4f8a37a9090df31c9971471a9a1d
+      size: 659
+    - path: out/ml/personal.pt
+      hash: md5
+      md5: 0ed9baa56786208b51060212acd8abec
+      size: 139431
+    - path: src/onset/ml/export.py
+      hash: md5
+      md5: 3747733ff99983f828fc03ea026b5268
+      size: 12213
+    outs:
+    - path: results/tcn_export.md
+      hash: md5
+      md5: bdf06d58f47b3e4fcbc743ce161cb7be
+      size: 1297
+    - path: web/public/models/squat_tcn_general.json
+      hash: md5
+      md5: 78b6520e76bf65998d65ca968647020c
+      size: 48328
+    - path: web/public/models/squat_tcn_personal.json
+      hash: md5
+      md5: 20860d3ca3509898a3222d447d1aa4bd
+      size: 50591
+    - path: web/src/lib/ml/__golden__/tcn_golden.json
+      hash: md5
+      md5: f22cbf445a14c46d1e036ddf9890bcef
+      size: 526421
+    - path: web/src/lib/ml/evidence.json
+      hash: md5
+      md5: e90ce12ed9450261b6f56a02e0743761
+      size: 339

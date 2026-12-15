@@ -7,7 +7,7 @@
 import { extend, STRICT_TOL, withTolerance, type Exercise, type RepData } from "./exercises";
 import { dtw, resample, type Traj } from "./dtw";
 import { OneEuro } from "./filters";
-import { rate, statusOf, scoreChecks, topIssue, type Alert, type Check, type Cue, type LiveMetric, type RepResult } from "./form";
+import { rate, statusOf, scoreChecks, topIssue, type Alert, type Check, type Cue, type LiveMetric, type MlRead, type RepResult } from "./form";
 import { nanmax, nanmedian, nanmin } from "./math";
 import { measure3d, type W3, hcompFromRatio, frameScale, footRise, measure, viewOf, viewRatio, type Basis, type M, type Side, type View } from "./measures";
 import { pelvicTilt } from "./angles";
@@ -68,7 +68,12 @@ interface Frame {
   reason?: string;
   use: Uint8Array; // per keypoint: visible enough and inside the frame
   side: Side;
+  kp?: Float32Array; // raw pixel x,y of the learned model's 13 joints (null frames: undefined)
 }
+
+/** Reads a finished rep: raw keypoints per frame (13 joints × x,y) -> the model's verdict. */
+export type RepReader = (frames: Float32Array[], reliable: boolean) => MlRead | undefined;
+const ML_JOINTS = [0, 11, 12, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32];
 
 // Real rooms are not ideal: MediaPipe often rates clearly visible feet below 0.5, people
 // stand near the frame edge, and the far side is hidden in side view. So the gate is lenient
@@ -160,6 +165,8 @@ export class LiveSession {
   private notice = "";
   private pending: { start: number; bottom: number; end: number; due: number } | null = null;
   private use: Uint8Array | null = null;
+  private kp: Float32Array | undefined;
+  private reader: RepReader | null = null;
   private frameSide: Side = "L";
   private lostS = 0;
   private scaleEma = NaN;
@@ -178,6 +185,11 @@ export class LiveSession {
     this.persist = opts.persist ?? 2;
   }
 
+  /** Attach the learned model (called once it has loaded; reps before that get no read). */
+  setReader(r: RepReader | null): void {
+    this.reader = r;
+  }
+
   /** Feed one camera frame. tMs = frame timestamp, lms = MediaPipe pose landmarks or null. */
   push(tMs: number, lms: Landmark[] | null, w: number, h: number, world?: W3[] | null): void {
     const t = tMs / 1000;
@@ -189,12 +201,14 @@ export class LiveSession {
     this.h = h;
 
     if (!lms || lms.length < 33) {
+      this.kp = undefined;
       this.xy = this.score = null;
       this.filt.reset();
       this.setLost("No one in view — step into the frame");
       this.afterFrame(t, dt, null);
       return;
     }
+    this.kp = Float32Array.from(ML_JOINTS.flatMap((j) => [lms[j].x * w, lms[j].y * h]));
     const raw = mediapipeToHalpe(lms, w, h);
     this.xy = this.filt.step(raw.xy, dt);
     this.score = raw.score;
@@ -292,7 +306,7 @@ export class LiveSession {
     }
     const i = this.frameI++;
     const sig = ok ? this.ex.signal(m!, this.lockedView) : NaN;
-    const frame: Frame = { i, t, ok, sig, m: m ?? {}, reason: this.tracking.reason, use: this.use ?? new Uint8Array(26), side: this.frameSide };
+    const frame: Frame = { i, t, ok, sig, m: m ?? {}, reason: this.tracking.reason, use: this.use ?? new Uint8Array(26), side: this.frameSide, kp: this.kp };
     this.buf.push(frame);
     while (this.buf.length && t - this.buf[0].t > BUFFER_S) this.buf.shift();
 
@@ -542,10 +556,20 @@ export class LiveSession {
     };
     if (r.score !== null) this.addConsistency(r, data, viewWeight);
     this.addLoad(r, data);
+    if (this.reader) r.ml = this.readRep(core, r.reliable);
     this.markPerfect(r);
     this.reps.push(r);
     this.trackDrift(r);
     this.feedbackFor(r, t);
+  }
+
+  private readRep(core: Frame[], reliable: boolean): MlRead | undefined {
+    const seen = core.filter((f) => f.kp).length / core.length;
+    if (seen < 0.8) return { mode: "skipped", note: "Not enough of the rep was tracked for the model" };
+    // fill the odd untracked frame from its neighbour, as the training renders never drop frames
+    let last: Float32Array | undefined = core.find((f) => f.kp)!.kp;
+    const kp = core.map((f) => (last = f.kp ?? last)!);
+    return this.reader!(kp, reliable);
   }
 
   private stepHold(t: number, dt: number, frame: Frame) {

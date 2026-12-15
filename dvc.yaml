@@ -1,0 +1,63 @@
+# Reproduce every EC3D number from the raw pickle:  dvc repro
+# (needs data/ec3d/data_3D.pickle; see README "Data". Clip folders are regenerated, not cached.)
+vars:
+  - pickle: data/ec3d/data_3D.pickle
+
+stages:
+  clips:
+    foreach:
+      n5: --noise 5 --world-noise 0.025
+      n8: --noise 8 --world-noise 0.04
+      n5_hip: --noise 5 --world-noise 0.025 --cam-height 0.5
+    do:
+      cmd: PYTHONPATH=src python -m onset.datasets.ec3d ${pickle} --out data/ec3d/clips_${key} ${item}
+      deps:
+        - src/onset/datasets/ec3d.py
+        - "${pickle}"
+      outs:
+        - "data/ec3d/clips_${key}":
+            cache: false
+
+  rules:
+    foreach: [n5, n8, n5_hip]
+    do:
+      cmd: cd web && ONSET_EC3D_DIR=../data/ec3d/clips_${item} npx vitest run src/eval/ec3d-rule-preds
+      deps:
+        - "data/ec3d/clips_${item}"
+        - web/src/lib/engine
+        - web/src/eval/ec3d.ts
+        - web/src/eval/ec3d-rule-preds.test.ts
+      outs:
+        - "data/ec3d/clips_${item}.rules.json"
+
+  train:
+    cmd: PYTHONPATH=src python -m onset.ml.train --pickle ${pickle} --clips data/ec3d --out results/tcn_eval.md --models out/ml
+    deps:
+      - src/onset/ml/train.py
+      - src/onset/ml/data.py
+      - src/onset/ml/features.py
+      - src/onset/ml/tcn.py
+      - data/ec3d/clips_n5
+      - data/ec3d/clips_n8
+      - data/ec3d/clips_n5_hip
+      - data/ec3d/clips_n5.rules.json
+      - data/ec3d/clips_n8.rules.json
+      - data/ec3d/clips_n5_hip.rules.json
+    outs: [out/ml/general.pt, out/ml/personal.pt, out/ml/meta.json, {results/tcn_eval.md: {cache: false}}]
+    metrics:
+      - out/ml/eval.json:
+          cache: false
+  export:
+    cmd: PYTHONPATH=src python -m onset.ml.export --models out/ml --clips data/ec3d --web web/public/models --golden web/src/lib/ml/__golden__/tcn_golden.json --out results/tcn_export.md
+    deps: [src/onset/ml/export.py, out/ml/general.pt, out/ml/personal.pt, out/ml/meta.json, out/ml/eval.json]
+    outs:
+      - web/public/models/squat_tcn_general.json:
+          cache: false
+      - web/public/models/squat_tcn_personal.json:
+          cache: false
+      - web/src/lib/ml/__golden__/tcn_golden.json:
+          cache: false
+      - web/src/lib/ml/evidence.json:
+          cache: false
+      - results/tcn_export.md:
+          cache: false

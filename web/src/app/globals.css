@@ -3,29 +3,85 @@
 @theme inline {
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-serif: var(--font-serif);
+  --color-ink: #0a0a0b;
+  --color-ink-2: #111113;
+  --color-ink-3: #19191c;
+  --color-ink-4: #232327;
+  --color-bone: #f1ede6;
+  --color-mute: #8f8b85;
+  --color-dim: #5c5955;
+  --color-volt: #d7ff3a;
+  --color-good: #3ddc97;
+  --color-warn: #ffb020;
+  --color-fault: #ff5d5d;
+  --color-star: #ffd24a;
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-:root {
-  color-scheme: dark;
-}
-
+:root { color-scheme: dark; }
+html { scroll-behavior: smooth; }
 body {
-  background: #121212;
-  color: #ededed;
+  background: var(--color-ink);
+  color: var(--color-bone);
   font-family: var(--font-geist-sans), system-ui, sans-serif;
+  font-feature-settings: "ss01", "cv11";
 }
+::selection { background: var(--color-volt); color: var(--color-ink); }
+
+/* film grain: fixed, cheap, never intercepts input */
+.grain {
+  pointer-events: none; position: fixed; inset: -50%; z-index: 100; opacity: 0.05;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  animation: grain 1.2s steps(6) infinite;
+}
+@keyframes grain {
+  0% { transform: translate(0, 0); } 20% { transform: translate(-3%, 2%); } 40% { transform: translate(2%, -3%); }
+  60% { transform: translate(-2%, -1%); } 80% { transform: translate(3%, 3%); } 100% { transform: translate(0, 0); }
+}
+
+.serif { font-family: var(--font-serif), Georgia, serif; font-weight: 400; letter-spacing: -0.01em; }
+.eyebrow { font-family: var(--font-geist-mono), monospace; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--color-mute); }
+
+/* headline lines slide up out of a mask */
+.line-mask { display: block; overflow: hidden; padding-bottom: 0.06em; margin-bottom: -0.06em; }
+.line-mask > span { display: block; transform: translateY(105%); animation: rise 1.1s var(--ease-out-expo) forwards; }
+@keyframes rise { to { transform: translateY(0); } }
+
+/* scroll reveal (see useReveal) */
+.reveal { opacity: 0; transform: translateY(28px); transition: opacity 0.9s var(--ease-out-expo), transform 0.9s var(--ease-out-expo); }
+.reveal.in { opacity: 1; transform: none; }
+
+.marquee { display: flex; width: max-content; animation: marquee 38s linear infinite; }
+@keyframes marquee { to { transform: translateX(-50%); } }
 
 @keyframes pop {
   0% { transform: translateY(12px) scale(0.96); opacity: 0; }
   60% { transform: translateY(0) scale(1.02); opacity: 1; }
   100% { transform: translateY(0) scale(1); opacity: 1; }
 }
-@keyframes fadein {
-  from { opacity: 0; }
-  to { opacity: 1; }
+@keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sheet { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes pulse-dot { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+.anim-pop { animation: pop 380ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+.anim-fade { animation: fadein 260ms ease-out both; }
+.anim-sheet { animation: sheet 600ms var(--ease-out-expo) both; }
+.rec-dot { animation: pulse-dot 1.4s ease-in-out infinite; }
+
+/* magnetic-ish primary button: the fill wipes in from below */
+.btn-volt { position: relative; overflow: hidden; isolation: isolate; }
+.btn-volt::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; background: var(--color-bone);
+  transform: translateY(101%); transition: transform 0.5s var(--ease-out-expo);
 }
-.anim-pop { animation: pop 320ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
-.anim-fade { animation: fadein 220ms ease-out both; }
+.btn-volt:hover::before, .btn-volt:focus-visible::before { transform: none; }
+
+:focus-visible { outline: 2px solid var(--color-volt); outline-offset: 3px; border-radius: 8px; }
+
 @media (prefers-reduced-motion: reduce) {
-  .anim-pop, .anim-fade { animation: none; }
+  html { scroll-behavior: auto; }
+  .grain, .marquee, .rec-dot { animation: none; }
+  .line-mask > span { animation: none; transform: none; }
+  .reveal { opacity: 1; transform: none; transition: none; }
+  .anim-pop, .anim-fade, .anim-sheet { animation: none; }
 }

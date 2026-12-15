@@ -10,6 +10,7 @@ import { LiveSession, type Landmark, type Snapshot } from "./engine/session";
 import type { W3 } from "./engine/measures";
 import { synthesize } from "./engine/synth";
 import { loadLandmarker, type ModelVariant } from "./pose/landmarker";
+import { loadSquatModels, squatReader } from "./ml/squat";
 import { SmoothRenderer } from "./render";
 
 export type CoachState = "idle" | "loading" | "live";
@@ -127,11 +128,16 @@ export function useLiveCoach(voice: boolean) {
 
   const start = useCallback(
     /** demo = a synthetic lifter variant (squat | squat-front | pushup, +nofeet/+messy) instead of the camera */
-    async (ex: Exercise, strict: boolean, demo: string | null = null) => {
+    async (ex: Exercise, strict: boolean, demo: string | null = null, personal = false) => {
       setError("");
       setNotice("");
       setSnap(null);
-      session.current = new LiveSession(ex, { strict });
+      const sess = new LiveSession(ex, { strict });
+      session.current = sess;
+      if (ex.id === "squat") {
+        // the learned model is a bonus layer: if it fails to load, the rules still run
+        loadSquatModels().then((m) => sess.setReader(squatReader(m, personal))).catch(() => setNotice("Learned model unavailable — rule checks only"));
+      }
       lastSpokenRep.current = 0;
       if ("speechSynthesis" in window) window.speechSynthesis.cancel();
       const canvas = canvasRef.current!;

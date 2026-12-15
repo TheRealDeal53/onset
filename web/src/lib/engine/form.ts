@@ -35,6 +35,18 @@ export interface RepResult {
   checks: Check[];
   drift: Record<string, number>;
   fatigue: string[]; // drift ids that crossed their threshold on this rep
+  ml?: MlRead; // the learned model's read of this rep (squat only, when the model is loaded)
+}
+
+/** The learned fault model's verdict on one rep. An estimate, shown with its confidence. */
+export interface MlRead {
+  mode: "general" | "personal" | "calibrating" | "skipped";
+  label?: string; // correct | feet_wide | knees_in | shallow | front_bent
+  confidence?: number;
+  probs?: number[];
+  abstain?: boolean; // confidence below the cut-off chosen on held-out people
+  cut?: number; // that cut-off
+  note?: string;
 }
 
 export interface LiveMetric {

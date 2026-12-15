@@ -35,5 +35,8 @@ tables: table-filters table-reps table-floor
 mlflow:           ## browse every run behind every table
 	MLFLOW_ALLOW_FILE_STORE=true $(PY) -m mlflow ui --backend-store-uri ./mlruns
 
+ml:               ## learned squat model: nested evaluation + exports (see dvc.yaml)
+	.venv/bin/dvc repro
+
 golden:           ## parity data for the web engine tests
 	$(PY) scripts/export_golden.py

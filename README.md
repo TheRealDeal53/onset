@@ -9,8 +9,9 @@ exercise, allow the camera, and it grades each rep as you go. Pose estimation ru
 so no video leaves your device. Works best in Chrome or Edge on a laptop, or on a phone propped at
 hip height.
 
-**Status:** the flagship is a live, on-device form checker in the browser (`web/`). What each
-phase delivers today, and what is still blocked on data:
+**Status:** the flagship is a live, on-device form checker in the browser (`web/`), with a learned
+squat-fault model running beside the rule engine. What each phase delivers today, and what is still
+blocked on data:
 
 | Phase | Delivered | Validated against | Still missing |
 |---|---|---|---|
@@ -19,7 +20,47 @@ phase delivers today, and what is still blocked on data:
 | 3 · 3D biomechanics | MediaPipe world-landmark 3D knee tracking and left/right symmetry checks, labelled *3D estimate* | 3D knee check on EC3D, leave-one-subject-out ([summary](results/ec3d_summary.md)) | OpenCap comparison (needs your SimTK login) |
 | 4 · Load / muscles | hip-vs-knee load split, a mechanical **estimate**, shown with that caveat | synthetic (direction only) | **muscle activation is withheld**: no sEMG data, so no heatmap |
 | 5 · Onset | DTW rep-shape matching vs your best rep; breakdown flagged only after 2+ consecutive reps | synthetic | real fatigue sets |
-| 6 · App | web app, on-device, lite-model fallback on slow devices | manual browser checks | FastAPI backend deliberately skipped: video never leaves the device |
+| 6 · App | web app, on-device, lite-model fallback on slow devices; installable (PWA, works offline once loaded) | manual browser checks | FastAPI backend deliberately skipped: video never leaves the device |
+| 7 · Learned model | temporal CNN over each squat rep, 5 fault classes, optional 2-rep personal calibration, abstains below a tested confidence; int8 in the browser, ONNX and Core ML exports | **EC3D, nested leave-one-person-out** ([tcn_eval](results/tcn_eval.md), [exports](results/tcn_export.md)) | real phone video; more than 4 people |
+
+## Learned squat model (Phase 7)
+
+The rules catch what they were written for. A **temporal convolutional network** (4 dilated residual
+blocks, 27k parameters) reads a whole rep's 2D keypoint sequence and names one of 5 EC3D classes:
+correct, feet too wide, knees in, not deep enough, chest dropping forward.
+
+- **Data without a video dataset:** each EC3D motion-capture rep is rendered 40× through a random
+  virtual phone camera (angle −90°…90°, height 0.4–1.3 m, distance 2.2–4 m, 1–8 px noise, tracking
+  glitches), with mixup and label smoothing.
+- **Personal calibration:** EC3D's people performed each fault their own way, so a second model also
+  sees the mean of 2 of the lifter's own good reps from the same camera. In the app: "do 2 reps with
+  your best form" first.
+- **Evaluation:** nested leave-one-person-out. The setting, the temperature (calibration) and the
+  abstention cut-off are all chosen on the other 3 people; 3 seeds, ensembled. Tested on the same
+  396 front / side / 45° clips as the rule engine.
+
+| macro-F1 on unseen people (5 px) | all 5 faults | the 3 faults the rules cover |
+|---|---|---|
+| rules | 0.33 | **0.67** |
+| TCN, general | 0.67 | 0.66 |
+| TCN, calibrated to the lifter (2 reps) | **0.81** | **0.74** |
+
+Read honestly: the general model's gain is the two faults the rules can't see; on the rules' own
+faults it ties them. Personal calibration is the real improvement (+0.14 on all 5, +0.08 on the
+rules' 3). With abstention, the calibrated model answers 56% of reps at 89% accuracy (80% if forced
+to answer all). Temperature scaling did *not* help here: calibration error went 0.064 → 0.062 for
+the calibrated model and got worse for the general one (0.084 → 0.111); the report says so. So the
+app keeps the rule engine for scoring and shows the model's read beside it, with its confidence.
+
+**Deployment:** BatchNorm folded into the convolutions, per-channel int8 weights, 49 KB of JSON and a
+pure-TypeScript forward pass (no ML runtime download): ~5 ms per rep, top class identical to PyTorch on
+99.2% / 100% of the 396 clips (general / personal). ONNX and Core ML (iOS 16+) exports agree on 100%.
+All of it is checked by tests in both languages.
+
+```bash
+dvc repro            # clips -> rule verdicts -> nested training (~25 min, Apple GPU) -> exports
+make mlflow          # every fold, setting and temperature
+```
 
 ## The live web app (`web/`)
 
@@ -31,6 +72,14 @@ cd web && npm install && npm run dev   # then open http://localhost:3000 in Chro
 ```
 
 - **Exercises:** squat, push-up, lunge / split squat, hip hinge (RDL), overhead press, plank (hold).
+- **Learned model (squat):** after each rep, a panel shows the model's read ("Knees caving in · 84%"),
+  or says it isn't sure when confidence is below its tested cut-off. "Calibrate the model to me" uses
+  your first 2 reps as your baseline.
+- **Demo sign-in:** one click ("Try the demo") opens a dashboard for a sample athlete with three weeks
+  of clearly labelled sample sets: weekly sets, streak, best scores, what to work on next. There are no
+  passwords and no server; profiles live in this browser, and your own profile's history is kept apart.
+- **Demo set:** no camera needed; a synthetic lifter does 8 reps with planted faults.
+- **Install:** add to home screen; the app, pose model and fault model are cached for offline use.
 - **A form checker first:** after each rep you get a checklist, worst first, where each line shows its
   measurement ("torso leaned 50° at the bottom") and its target. The coach also gives the single most
   useful fix in plain numbers ("You stopped 20° short of parallel — sit about 14 cm lower").
